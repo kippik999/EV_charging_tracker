@@ -94,8 +94,8 @@ export async function render(root) {
 
   <section class="card"><h2>Where you charge</h2>
     ${places.length ? `<div id="heatmap" class="map"></div>
-      <p class="hint">${located} of ${segs.length} charges in this period have a location${located < segs.length ? ' (older and imported charges have none)' : ''}. Zoom in and tap a dot for details.</p>`
-    : `<p class="hint">${sessions.some(hasCoords) ? 'No charges with a location in this period.' : 'New charges save their GPS position when you add them. They will show up here as a heatmap.'}</p>`}
+      <p class="hint">${located} of ${segs.length} charges in this period have a location${located < segs.length ? ' (edit a charge to add one)' : ''}. Zoom in and tap a dot for details.</p>`
+    : `<p class="hint">${sessions.some(hasCoords) ? 'No charges with a location in this period.' : 'New charges save their GPS position when you add them. For older charges, edit one and tap “Pick on map”. They will show up here as a heatmap.'}</p>`}
   </section>`;
 
   const mapEl = root.querySelector('#heatmap');

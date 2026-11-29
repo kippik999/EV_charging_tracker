@@ -38,6 +38,22 @@ export function groupPlaces(sessions, maxM = 100) {
   return places.sort((a, b) => b.n - a.n);
 }
 
+// Where charges named `name` (case-insensitive) usually happen: the busiest place among them, or null.
+export function placeForName(sessions, name) {
+  const key = (name || '').trim().toLowerCase();
+  if (!key) return null;
+  const best = groupPlaces(sessions.filter(s => (s.location || '').trim().toLowerCase() === key))[0];
+  return best ? { lat: best.lat, lon: best.lon, n: best.n } : null;
+}
+
+// Turns typed text into a position: "-33.87, 151.2" style coordinates, or a Google Maps link containing "@lat,lon".
+export function parseCoords(text) {
+  const m = String(text || '').match(/(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/);
+  if (!m) return null;
+  const lat = +m[1], lon = +m[2];
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && hasCoords({ lat, lon }) ? { lat, lon } : null;
+}
+
 export function getPosition() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) { reject(new Error('This browser has no GPS access.')); return; }

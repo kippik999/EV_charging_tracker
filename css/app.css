@@ -117,6 +117,13 @@ table.years { width: 100%; border-collapse: collapse; font-size: .85rem; }
 /* GPS position line on the add form */
 .geo { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .85rem; color: var(--muted); margin: -2px 0 10px; }
 .geo.warn { color: var(--warn); }
+.geo-btns { display: flex; gap: 14px; }
+.pick { margin: -2px 0 12px; }
+.pick-search { display: flex; gap: 8px; margin-bottom: 8px; }
+.pick-search input { margin: 0; }
+.pick-search button { width: auto; margin: 0; padding: 0 16px; }
+.pick .map { height: 260px; }
+.pick .hint { margin-bottom: 0; }
 button.link { width: auto; margin: 0; padding: 6px 0; border: 0; background: none; color: var(--accent); font-size: .85rem; white-space: nowrap; }
 
 /* Heatmap */
