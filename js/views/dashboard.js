@@ -104,8 +104,8 @@ export async function render(root) {
     </div>
     ${places.length ? `<div id="map" class="map"></div>
       <div class="legend map-legend"${mapMode === 'heat' ? ' hidden' : ''}>${K.TYPES.map(t => `<span><i class="${t}"></i>${t}</span>`).join('')}<span>· bigger = more charges</span></div>
-      <p class="hint">${located} of ${segs.length} charges in this period have a location${located < segs.length ? ' (older and imported charges have none)' : ''}. Tap a place to see its charges.</p>`
-    : `<p class="hint">${sessions.some(hasCoords) ? 'No charges with a location in this period.' : 'New charges save their GPS position when you add them. They will show up here on a map.'}</p>`}
+      <p class="hint">${located} of ${segs.length} charges in this period have a location${located < segs.length ? ' (edit a charge to add one)' : ''}. Tap a place to see its charges.</p>`
+    : `<p class="hint">${sessions.some(hasCoords) ? 'No charges with a location in this period.' : 'New charges save their GPS position when you add them. For older charges, edit one and tap “Pick on map”. They will show up here on a map.'}</p>`}
   </section>`;
 
   root.querySelector('#backup-now')?.addEventListener('click', async () => {

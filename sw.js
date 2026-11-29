@@ -5,7 +5,7 @@
 import * as db from './js/db.js';
 import { backupReminder, monthKey } from './js/backup.js';
 
-const VERSION = 'ev-tracker-v6';
+const VERSION = 'ev-tracker-v7';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/kpi.js', 'js/fuelio.js', 'js/backup.js', 'js/charts.js', 'js/util.js',

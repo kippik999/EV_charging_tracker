@@ -73,3 +73,45 @@ export async function placesMap(el, places, mode = 'bubbles') {
   const bounds = L.latLngBounds(places.map(p => [p.lat, p.lon]));
   map.fitBounds(bounds.pad(0.15), { maxZoom: 14 });
 }
+
+// Small map to place a charge by hand: tap to drop the pin. Known places are shown as dots and snap the pin when tapped.
+// start: {lat, lon} or null. Returns { setPos(p, zoom), map }.
+export async function pickerMap(el, { start, places, onPick }) {
+  await loadLeaflet();
+  const L = window.L;
+  const map = L.map(el, { scrollWheelZoom: false });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(map);
+
+  let pin = null;
+  function setPos(p, zoom) {
+    if (!pin) pin = L.circleMarker([p.lat, p.lon], { radius: 10, weight: 3, color: '#fff', fillColor: '#dc2626', fillOpacity: 1 }).addTo(map);
+    pin.setLatLng([p.lat, p.lon]).bringToFront();
+    if (zoom) map.setView([p.lat, p.lon], zoom);
+  }
+  const pick = p => { setPos(p); onPick(p); };
+
+  for (const p of places) {
+    L.circleMarker([p.lat, p.lon], { radius: 7, weight: 2, color: '#fff', fillColor: '#0f766e', fillOpacity: 0.9 })
+      .bindTooltip(esc(p.name || 'Unnamed place'))
+      .on('click', e => { L.DomEvent.stopPropagation(e); pick({ lat: p.lat, lon: p.lon, name: p.name }); })
+      .addTo(map);
+  }
+  map.on('click', e => pick({ lat: +e.latlng.lat.toFixed(6), lon: +e.latlng.lng.toFixed(6) }));
+
+  if (start) setPos(start, 16);
+  else if (places.length) map.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lon])).pad(0.15), { maxZoom: 14 });
+  else map.setView([-25.3, 134], 3); // Australia
+  return { setPos, map };
+}
+
+// Address search through OpenStreetMap's Nominatim (needs a connection). Results near the current view come first.
+export async function searchPlace(q, map) {
+  const url = new URL('https://nominatim.openstreetmap.org/search');
+  url.search = new URLSearchParams({ q, format: 'jsonv2', limit: '1', viewbox: map.getBounds().toBBoxString() });
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Search failed');
+  const [hit] = await res.json();
+  return hit ? { lat: +hit.lat, lon: +hit.lon, label: hit.display_name } : null;
+}

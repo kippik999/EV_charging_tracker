@@ -1,7 +1,8 @@
 // Add / edit a charge.
 import * as db from '../db.js';
 import { sortByOdo, learnedEfficiency, estimateKwh } from '../kpi.js';
-import { getPosition, hasCoords, nearestLocationName } from '../geo.js';
+import { getPosition, groupPlaces, hasCoords, nearestLocationName, parseCoords, placeForName } from '../geo.js';
+import { pickerMap, searchPlace } from '../map.js';
 import { esc, fmtMoney, fmtNum, fmtPct, nowLocal, readNum, toast } from '../util.js';
 
 export async function render(root, { arg }) {
@@ -46,7 +47,15 @@ export async function render(root, { arg }) {
     </div>
 
     <label>Date &amp; time<input id="dt" type="datetime-local" value="${esc(editing?.datetime ?? nowLocal())}"></label>
-    <div id="geo" class="geo" hidden><span id="geo-text"></span><button type="button" id="geo-btn" class="link"></button></div>
+    <div id="geo" class="geo"><span id="geo-text"></span><span class="geo-btns">
+      <button type="button" id="geo-btn" class="link"></button><button type="button" id="geo-map" class="link">Pick on map</button></span></div>
+    <div id="pick" class="pick" hidden>
+      <div class="pick-search"><input id="pick-q" type="search" placeholder="Search an address, or paste lat, lon" autocomplete="off"
+        enterkeyhint="search"><button type="button" id="pick-go">Find</button></div>
+      <div id="pick-map" class="map"></div>
+      <p id="pick-hint" class="hint">Tap the map where you charged. Tap a green dot to reuse one of your places.</p>
+      <button type="button" id="pick-done">Done</button>
+    </div>
 
     <details ${editing && (editing.location || editing.durationMin || editing.notes) ? 'open' : ''}>
       <summary>More</summary>
@@ -113,21 +122,38 @@ export async function render(root, { arg }) {
   }));
   f.price.addEventListener('input', () => { priceTouched = true; });
 
-  // GPS position: fetched automatically for a new charge; kept as-is when editing unless changed.
+  // Position: GPS is fetched automatically for a new charge; it can also be picked on a map,
+  // or copied from earlier charges with the same location name (handy for older and imported charges).
   let pos = editing && hasCoords(editing) ? { lat: editing.lat, lon: editing.lon, accuracyM: editing.gpsAccuracyM ?? null } : null;
-  let geoState = pos ? 'set' : 'none', geoMsg = '', matched = null, geoReq = 0;
+  let geoState = pos ? 'set' : 'none', geoMsg = '', matched = null, how = 'gps', geoReq = 0, suggestion = null;
+  const canGps = !!navigator.geolocation;
   function drawGeo() {
-    const box = $('geo');
-    box.hidden = !navigator.geolocation && !pos;
+    if (geoState === 'none' || geoState === 'suggest') {
+      suggestion = placeForName(others, $('loc').value);
+      geoState = suggestion ? 'suggest' : 'none';
+    }
     const acc = pos?.accuracyM != null ? ` (±${fmtNum(pos.accuracyM)} m)` : '';
     $('geo-text').textContent = {
       pending: '📍 Getting GPS position…',
-      set: `📍 Position saved with this charge${acc}${matched ? ` · matched “${matched}”` : ''}`,
+      set: `📍 ${how === 'map' ? 'Position picked on the map' : how === 'name' ? `Position of “${matched}”` : `Position saved with this charge${acc}`}${how === 'gps' && matched ? ` · matched “${matched}”` : ''}`,
       none: '📍 No position',
+      suggest: `📍 No position · “${$('loc').value.trim()}” has one`,
       error: '📍 ' + geoMsg,
     }[geoState];
-    $('geo-btn').textContent = { pending: 'Skip', set: 'Remove', none: 'Use current position', error: 'Try again' }[geoState];
-    box.classList.toggle('warn', geoState === 'error');
+    const btn = { pending: 'Skip', set: 'Remove', none: canGps ? 'Use current position' : '', suggest: 'Use it', error: canGps ? 'Try again' : '' }[geoState];
+    $('geo-btn').textContent = btn;
+    $('geo-btn').hidden = !btn;
+    $('geo-map').textContent = geoState === 'set' ? 'Change' : 'Pick on map';
+    $('geo-map').hidden = geoState === 'pending' || !$('pick').hidden;
+    $('geo').classList.toggle('warn', geoState === 'error');
+  }
+  function setPos(p, via, name = null) {
+    geoReq++; // a late GPS answer must not overwrite a hand-picked position
+    pos = { lat: p.lat, lon: p.lon, accuracyM: p.accuracyM ?? null };
+    how = via; matched = name; geoState = 'set';
+    if (name && !$('loc').value.trim()) $('loc').value = name;
+    picker?.setPos(pos);
+    drawGeo();
   }
   async function locate() {
     const req = ++geoReq;
@@ -135,7 +161,7 @@ export async function render(root, { arg }) {
     try {
       const p = await getPosition();
       if (req !== geoReq) return;
-      pos = p; geoState = 'set';
+      pos = p; geoState = 'set'; how = 'gps'; matched = null;
       const name = $('loc').value.trim() ? null : nearestLocationName(others, p);
       if (name) { $('loc').value = name; matched = name; }
     } catch (e) {
@@ -146,10 +172,50 @@ export async function render(root, { arg }) {
   }
   $('geo-btn').addEventListener('click', () => {
     if (geoState === 'pending' || geoState === 'set') { geoReq++; pos = null; matched = null; geoState = 'none'; drawGeo(); }
+    else if (geoState === 'suggest') setPos(suggestion, 'name', $('loc').value.trim());
     else locate();
   });
+  $('loc').addEventListener('input', drawGeo);
+
+  // Map picker
+  let picker = null;
+  const hint = $('pick-hint'), hintText = hint.textContent;
+  $('geo-map').addEventListener('click', async () => {
+    if (geoState === 'pending') { geoReq++; geoState = 'none'; }
+    $('pick').hidden = false; drawGeo();
+    $('pick').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (picker) { picker.map.invalidateSize(); if (pos) picker.setPos(pos, 16); return; }
+    try {
+      const places = groupPlaces(others).map(p => ({ ...p, name: p.name || null }));
+      picker = await pickerMap($('pick-map'), {
+        start: pos, places,
+        onPick: p => { setPos(p, p.name ? 'name' : 'map', p.name ?? null); hint.textContent = hintText; },
+      });
+    } catch {
+      $('pick-map').hidden = true;
+      hint.textContent = 'The map could not be loaded (no connection?). You can still paste coordinates above, e.g. -33.8688, 151.2093.';
+    }
+  });
+  async function find() {
+    const q = $('pick-q').value.trim();
+    if (!q) return;
+    const c = parseCoords(q);
+    if (c) { setPos(c, 'map'); picker?.setPos(c, 16); hint.textContent = hintText; return; }
+    if (!picker) { hint.textContent = 'Address search needs the map. Paste coordinates instead.'; return; }
+    hint.textContent = 'Searching…';
+    try {
+      const hit = await searchPlace(q, picker.map);
+      if (!hit) { hint.textContent = `Nothing found for “${q}”.`; return; }
+      setPos(hit, 'map'); picker.setPos(hit, 17);
+      hint.textContent = `${hit.label}. Tap the map to fine-tune.`;
+    } catch { hint.textContent = 'Search failed. Check the connection.'; }
+  }
+  $('pick-go').addEventListener('click', find);
+  $('pick-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); find(); } });
+  $('pick-done').addEventListener('click', () => { $('pick').hidden = true; drawGeo(); });
+
   drawGeo();
-  if (!editing && navigator.geolocation) locate();
+  if (!editing && canGps) locate();
   root.querySelector('form').addEventListener('input', update);
 
   root.querySelector('form').addEventListener('submit', async e => {
