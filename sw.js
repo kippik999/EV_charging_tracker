@@ -1,7 +1,7 @@
 ﻿// Offline support. Serves from cache immediately, refreshes the cache in the background.
 // Bump VERSION when you deploy changes so old caches are cleaned up.
 // Map tiles come from openstreetmap.org (another origin), so they are not cached and need a connection.
-const VERSION = 'ev-tracker-v4';
+const VERSION = 'ev-tracker-v5';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/kpi.js', 'js/fuelio.js', 'js/backup.js', 'js/charts.js', 'js/util.js',

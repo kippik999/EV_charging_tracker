@@ -104,6 +104,13 @@ ok(G.nearestLocationName(named, { lat: -33.8705, lon: 151.2003 }) === 'Evie Mall
 ok(G.nearestLocationName(named, { lat: -33.8800, lon: 151.2000 }) === null, 'no name when nothing within 150 m');
 const places = G.groupPlaces([P(-33.87, 151.2, { location: 'A' }), P(-33.8702, 151.2001, { location: 'A' }), P(-33.8701, 151.2, { location: 'B' }), P(-33.95, 151.1), P(0, 0)]);
 ok(places.length === 2 && places[0].n === 3 && places[0].name === 'A' && places[0].kwh === 30 && places[1].name === null, 'groups charges into places', JSON.stringify(places));
+const homeAndMall = [P(-33.90, 151.20, { location: 'Home' }), P(-33.9001, 151.20, { location: 'home ' }), P(-33.95, 151.10, { location: 'Home' }), P(-33.87, 151.2, { location: 'Mall' }), { location: 'Home' }];
+const hp = G.placeForName(homeAndMall, 'HOME');
+ok(hp && hp.lat === -33.90 && hp.n === 2, 'placeForName picks the busiest spot for a name', JSON.stringify(hp));
+ok(G.placeForName(homeAndMall, 'Nowhere') === null && G.placeForName(homeAndMall, '') === null, 'placeForName is null for unknown names');
+ok(JSON.stringify(G.parseCoords('-33.8688, 151.2093')) === '{"lat":-33.8688,"lon":151.2093}', 'parseCoords reads "lat, lon"');
+ok(G.parseCoords('https://www.google.com/maps/place/X/@-33.8568,151.2153,17z')?.lon === 151.2153, 'parseCoords reads a Google Maps link');
+ok(G.parseCoords('Bondi Junction') === null && G.parseCoords('95, 10') === null, 'parseCoords ignores place names and bad numbers');
 ok(toCsv([{ ...data[0], lat: -33.87, lon: 151.2 }]).includes('-33.87,151.2'), 'CSV export includes lat/lon');
 
 // ---- Real Fuelio export (only when served from the workspace with the Input folder) ----
