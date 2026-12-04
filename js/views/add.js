@@ -1,7 +1,7 @@
 // Add / edit a charge.
 import * as db from '../db.js';
 import { sortByOdo, learnedEfficiency, estimateKwh } from '../kpi.js';
-import { getPosition, groupPlaces, hasCoords, nearestLocationName, parseCoords, placeForName } from '../geo.js';
+import { chargesNear, getPosition, groupPlaces, hasCoords, nearestLocationName, parseCoords, placeForName } from '../geo.js';
 import { pickerMap, searchPlace } from '../map.js';
 import { esc, fmtMoney, fmtNum, fmtPct, nowLocal, readNum, toast } from '../util.js';
 
@@ -56,6 +56,7 @@ export async function render(root, { arg }) {
       <p id="pick-hint" class="hint">Tap the map where you charged. Tap a green dot to reuse one of your places.</p>
       <button type="button" id="pick-done">Done</button>
     </div>
+    <label class="check rename" id="rename-row" hidden><input type="checkbox" id="rename"><span id="rename-text"></span></label>
 
     <details ${editing && (editing.location || editing.durationMin || editing.notes) ? 'open' : ''}>
       <summary>More</summary>
@@ -146,6 +147,19 @@ export async function render(root, { arg }) {
     $('geo-map').textContent = geoState === 'set' ? 'Change' : 'Pick on map';
     $('geo-map').hidden = geoState === 'pending' || !$('pick').hidden;
     $('geo').classList.toggle('warn', geoState === 'error');
+    drawRename();
+  }
+  // Offer to give the same name to the other charges at this spot (within 100 m) whose name differs.
+  let renameTargets = [];
+  function drawRename() {
+    const name = $('loc').value.trim();
+    renameTargets = pos && name ? chargesNear(others, pos).filter(s => (s.location || '') !== name) : [];
+    $('rename-row').hidden = !renameTargets.length;
+    if (!renameTargets.length) { $('rename').checked = false; return; }
+    const names = [...new Set(renameTargets.map(s => s.location).filter(Boolean))];
+    const n = renameTargets.length;
+    $('rename-text').textContent = `Also name the ${n} other charge${n > 1 ? 's' : ''} at this spot “${name}”`
+      + (names.length ? ` (now: ${names.map(x => `“${x}”`).join(', ')}${renameTargets.some(s => !s.location) ? ', unnamed' : ''})` : ' (now unnamed)');
   }
   function setPos(p, via, name = null) {
     geoReq++; // a late GPS answer must not overwrite a hand-picked position
@@ -256,10 +270,13 @@ export async function render(root, { arg }) {
       typeConfirmed: true,
     };
     await db.putSession(session);
+    const renamed = $('rename').checked ? renameTargets.map(s => ({ ...s, location: session.location, savedAt: session.savedAt })) : [];
+    if (renamed.length) await db.putSessions(renamed);
     settings.lastType = type;
     if (!c.free) settings.lastPrice[type] = c.price;
     await db.saveSettings(settings);
-    toast(editing ? 'Changes saved' : `Charge saved · ${fmtMoney(session.totalCostAud)}`);
+    const also = renamed.length ? ` · ${renamed.length} other charge${renamed.length > 1 ? 's' : ''} renamed` : '';
+    toast((editing ? 'Changes saved' : `Charge saved · ${fmtMoney(session.totalCostAud)}`) + also);
     // After an edit, go back to the list it was opened from (it may be filtered to one location).
     location.hash = editing ? sessionStorage.getItem('historyHash') || '#/history' : '#/history';
   });

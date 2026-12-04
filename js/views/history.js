@@ -88,7 +88,7 @@ export async function render(root, { arg } = {}) {
       }
       html += `<a class="entry" href="#/edit/${encodeURIComponent(s.id)}">
         <div>
-          <div class="when">${esc(fmtDateTime(s.datetime))} <span class="badge ${s.chargerType}">${s.chargerType}</span>
+          <div class="when">${esc(fmtDateTime(s.datetime))} <span class="badge ${s.chargerType}">${s.chargerType}</span>${hasCoords(s) ? '<span class="pin" title="Has a map position">📍</span>' : ''}
             ${flagged.has(s.id) ? '<span class="flag" title="Date/time looks inconsistent with the odometer">⚠</span>' : ''}</div>
           <div class="sub">${fmtNum(s.odometerKm)} km${s.location ? ' · ' + esc(s.location) : ''}${s.socStart != null && s.socEnd != null ? ` · ${s.socStart}→${s.socEnd}%` : ''}</div>
         </div>

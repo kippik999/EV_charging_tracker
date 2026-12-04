@@ -118,6 +118,9 @@ table.years { width: 100%; border-collapse: collapse; font-size: .85rem; }
 .geo { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .85rem; color: var(--muted); margin: -2px 0 10px; }
 .geo.warn { color: var(--warn); }
 .geo-btns { display: flex; gap: 14px; }
+.rename { margin: -2px 0 12px; font-size: .85rem; align-items: flex-start; }
+.rename input { margin-top: 2px; }
+.entry .pin { font-size: .8rem; margin-left: 4px; }
 .pick { margin: -2px 0 12px; }
 .pick-search { display: flex; gap: 8px; margin-bottom: 8px; }
 .pick-search input { margin: 0; }
