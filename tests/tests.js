@@ -108,6 +108,8 @@ const homeAndMall = [P(-33.90, 151.20, { location: 'Home' }), P(-33.9001, 151.20
 const hp = G.placeForName(homeAndMall, 'HOME');
 ok(hp && hp.lat === -33.90 && hp.n === 2, 'placeForName picks the busiest spot for a name', JSON.stringify(hp));
 ok(G.placeForName(homeAndMall, 'Nowhere') === null && G.placeForName(homeAndMall, '') === null, 'placeForName is null for unknown names');
+const near100 = G.chargesNear(homeAndMall, { lat: -33.9000, lon: 151.2000 });
+ok(near100.length === 2 && near100.every(s => s.lat > -33.91), 'chargesNear finds charges within 100 m', JSON.stringify(near100));
 ok(JSON.stringify(G.parseCoords('-33.8688, 151.2093')) === '{"lat":-33.8688,"lon":151.2093}', 'parseCoords reads "lat, lon"');
 ok(G.parseCoords('https://www.google.com/maps/place/X/@-33.8568,151.2153,17z')?.lon === 151.2153, 'parseCoords reads a Google Maps link');
 ok(G.parseCoords('Bondi Junction') === null && G.parseCoords('95, 10') === null, 'parseCoords ignores place names and bad numbers');

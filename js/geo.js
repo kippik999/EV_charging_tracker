@@ -38,6 +38,11 @@ export function groupPlaces(sessions, maxM = 100) {
   return places.sort((a, b) => b.n - a.n);
 }
 
+// Charges whose position is within maxM metres of pos (the same radius the heatmap uses to group places).
+export function chargesNear(sessions, pos, maxM = 100) {
+  return sessions.filter(s => hasCoords(s) && distanceM(pos, s) <= maxM);
+}
+
 // Where charges named `name` (case-insensitive) usually happen: the busiest place among them, or null.
 export function placeForName(sessions, name) {
   const key = (name || '').trim().toLowerCase();
