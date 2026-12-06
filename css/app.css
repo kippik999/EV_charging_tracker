@@ -117,25 +117,26 @@ table.years { width: 100%; border-collapse: collapse; font-size: .85rem; }
 /* GPS position line on the add form */
 .geo { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .85rem; color: var(--muted); margin: -2px 0 10px; }
 .geo.warn { color: var(--warn); }
-.geo-btns { display: flex; gap: 14px; }
-.rename { margin: -2px 0 12px; font-size: .85rem; align-items: flex-start; }
-.rename input { margin-top: 2px; }
-.entry .pin { font-size: .8rem; margin-left: 4px; }
-.pick { margin: -2px 0 12px; }
-.pick-search { display: flex; gap: 8px; margin-bottom: 8px; }
-.pick-search input { margin: 0; }
-.pick-search button { width: auto; margin: 0; padding: 0 16px; }
-.pick .map { height: 260px; }
-.pick .hint { margin-bottom: 0; }
 button.link { width: auto; margin: 0; padding: 6px 0; border: 0; background: none; color: var(--accent); font-size: .85rem; white-space: nowrap; }
 
 /* Heatmap */
 .map { height: 300px; border-radius: 10px; overflow: hidden; background: var(--line); position: relative; z-index: 0; /* keeps Leaflet's panes under the bottom nav */ }
 .map .leaflet-popup-content { font-size: .85rem; margin: 10px 12px; }
+.map-legend { margin: 6px 0 0; flex-wrap: wrap; gap: 4px 12px; }
+.map-legend[hidden] { display: none; }
+.map-legend i { border-radius: 50%; }
 @media (prefers-color-scheme: dark) { .map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); } }
+
+/* Backup reminder on the dashboard */
+.reminder { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.reminder h2 { margin-top: 0; }
+.reminder button { margin-bottom: 0; }
 
 /* History */
 .search { margin: 0 0 8px; }
+.loc-pick { margin: 0 0 8px; }
+.loc-card { margin-bottom: 8px; }
+.loc-card .card-head a { font-size: .85rem; white-space: nowrap; }
 h2.month { display: flex; justify-content: space-between; font-size: .9rem; color: var(--muted); margin: 16px 4px 6px; }
 h2.month span { font-weight: 500; }
 .entry { display: flex; justify-content: space-between; gap: 10px; background: var(--card); border: 1px solid var(--line);

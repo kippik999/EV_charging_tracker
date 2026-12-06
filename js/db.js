@@ -58,3 +58,8 @@ export async function getSettings() {
   return { ...DEFAULT_SETTINGS, ...(saved || {}), lastPrice: { ...DEFAULT_SETTINGS.lastPrice, ...(saved?.lastPrice || {}) } };
 }
 export const saveSettings = settings => tx('kv', 'readwrite', s => { s.put(settings, 'settings'); });
+
+// Small app state kept apart from settings (so a restore doesn't overwrite it), e.g. meta 'backup'.
+// No DOM use here: the service worker imports this module too.
+export const getMeta = async key => (await tx('kv', 'readonly', s => s.get('meta:' + key))) || {};
+export const setMeta = (key, value) => tx('kv', 'readwrite', s => { s.put(value, 'meta:' + key); });

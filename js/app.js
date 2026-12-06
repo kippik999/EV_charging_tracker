@@ -31,7 +31,8 @@ navigator.storage?.persist?.();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   // updateViaCache 'none': always check GitHub for a new sw.js, ignoring the browser's HTTP cache.
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(err => console.warn('Service worker not registered', err));
+  // type 'module': sw.js imports js/db.js and js/backup.js for the backup reminder.
+  navigator.serviceWorker.register('sw.js', { type: 'module', updateViaCache: 'none' }).catch(err => console.warn('Service worker not registered', err));
   // When a new version takes over, reload once so it shows right away (not on the first install).
   if (navigator.serviceWorker.controller) {
     let reloaded = false;

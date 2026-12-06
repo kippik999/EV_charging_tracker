@@ -1,6 +1,10 @@
 ﻿// Offline support. Serves from cache immediately, refreshes the cache in the background.
 // Bump VERSION when you deploy changes so old caches are cleaned up.
 // Map tiles come from openstreetmap.org (another origin), so they are not cached and need a connection.
+// Registered as a module worker (see app.js) so it can reuse the storage and backup code.
+import * as db from './js/db.js';
+import { backupReminder, monthKey } from './js/backup.js';
+
 const VERSION = 'ev-tracker-v6';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
@@ -21,6 +25,32 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
     .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
+});
+
+// Monthly backup reminder. Chrome wakes the installed app about once a day (registered in Settings);
+// it notifies at most once a month, and only when charges were logged since the last backup.
+self.addEventListener('periodicsync', e => {
+  if (e.tag === 'backup-reminder') e.waitUntil(checkBackup());
+});
+
+async function checkBackup() {
+  const [sessions, meta] = await Promise.all([db.getSessions(), db.getMeta('backup')]);
+  const due = meta.notify && backupReminder(sessions, meta.lastBackupAt);
+  if (!due || meta.notifiedMonth === monthKey() || self.Notification?.permission !== 'granted') return;
+  await self.registration.showNotification('Time to back up EV Tracker', {
+    body: `${due.count} charge${due.count > 1 ? 's' : ''} logged since your last backup. Tap to save a backup to Google Drive.`,
+    icon: 'icons/icon-192.png', tag: 'backup-reminder',
+  });
+  await db.setMeta('backup', { ...meta, notifiedMonth: monthKey() });
+}
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const open = list.find(c => new URL(c.url).pathname.startsWith(new URL(self.registration.scope).pathname));
+    if (open) { open.navigate(self.registration.scope + '#/dashboard').catch(() => {}); return open.focus(); }
+    return self.clients.openWindow(self.registration.scope + '#/dashboard');
+  }));
 });
 
 self.addEventListener('fetch', e => {

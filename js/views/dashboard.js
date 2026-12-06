@@ -3,18 +3,20 @@ import * as db from '../db.js';
 import * as K from '../kpi.js';
 import { barChart, lineChart } from '../charts.js';
 import { groupPlaces, hasCoords } from '../geo.js';
-import { heatMap } from '../map.js';
-import { esc, fmtMoney, fmtNum, fmtPct, fmtPrice, monthLabel, monthShort } from '../util.js';
+import { placesMap } from '../map.js';
+import { backupReminder, backUpNow } from '../backup.js';
+import { esc, fmtMoney, fmtNum, fmtPct, fmtPrice, monthLabel, monthShort, toast } from '../util.js';
 
 const PERIODS = [['month', 'This month'], ['year', 'This year'], ['12m', '12 months'], ['all', 'All']];
 let period = sessionStorage.getItem('period') || '12m';
 let metric = 'cost';
+let mapMode = sessionStorage.getItem('mapMode') || 'bubbles';
 
 const tile = (label, value, sub = '') => `<div class="tile"><span>${label}</span><strong>${value}</strong>${sub ? `<small>${sub}</small>` : ''}</div>`;
 const line = (label, value) => `<div class="kv"><span>${label}</span><strong>${value}</strong></div>`;
 
 export async function render(root) {
-  const [sessions, settings] = await Promise.all([db.getSessions(), db.getSettings()]);
+  const [sessions, settings, backup] = await Promise.all([db.getSessions(), db.getSettings(), db.getMeta('backup')]);
   if (!sessions.length) {
     root.innerHTML = `<div class="card empty"><h1>${esc(settings.vehicleName)}</h1><p>No charges yet.</p>
       <a class="button primary" href="#/add">Add a charge</a><a class="button" href="#/settings">Import from Fuelio</a></div>`;
@@ -37,6 +39,7 @@ export async function render(root) {
   const freeSaved = sum.avgPrice != null ? sum.freeKwh * sum.avgPrice : null;
   const places = groupPlaces(segs);
   const located = segs.filter(hasCoords).length;
+  const reminder = !(backup.snoozeUntil && new Date(backup.snoozeUntil) > new Date()) && backupReminder(sessions, backup.lastBackupAt);
 
   const mix = K.TYPES.map(t => {
     const b = sum.byType[t];
@@ -48,6 +51,10 @@ export async function render(root) {
   }).join('');
 
   root.innerHTML = `
+  ${reminder ? `<section class="card reminder"><h2>Time for a backup</h2>
+    <p class="hint">${reminder.count} charge${reminder.count > 1 ? 's' : ''} logged ${backup.lastBackupAt ? 'since your last backup' : 'and never backed up'}. Your data lives only on this phone.</p>
+    <div class="row2"><button class="primary" id="backup-now">Back up to Google Drive</button><button id="backup-later">Later</button></div>
+  </section>` : ''}
   <h1 class="title">${esc(settings.vehicleName)}</h1>
   <div class="chips">${PERIODS.map(([k, l]) => `<button data-p="${k}" class="${k === period ? 'on' : ''}">${l}</button>`).join('')}</div>
   ${segs.length ? '' : '<p class="empty">No charges in this period.</p>'}
@@ -72,7 +79,7 @@ export async function render(root) {
   <section class="card"><h2>Consumption per month</h2><div id="chart-cons" class="chart"></div></section>
 
   <section class="card"><h2>Charging mix</h2>${mix}
-    ${locs.length ? `<h3>By network / location</h3>${locs.map(l => line(esc(l.key), `${fmtMoney(l.cost)} · ${fmtNum(l.kwh)} kWh`)).join('')}` : ''}
+    ${locs.length ? `<h3>By network / location</h3>${locs.map(l => line(`<a href="#/history/${encodeURIComponent(l.key)}">${esc(l.key)}</a>`, `${fmtMoney(l.cost)} · ${fmtNum(l.kwh)} kWh`)).join('')}` : ''}
   </section>
 
   <section class="card"><h2>Insights</h2>
@@ -92,16 +99,34 @@ export async function render(root) {
       <td>${y.avgPrice == null ? '–' : '$' + y.avgPrice.toFixed(2)}</td><td>${fmtNum(y.kwhPer100, 1)}</td><td>${fmtMoney(y.costPer100)}</td></tr>`).join('')}</tbody></table>
   </section>
 
-  <section class="card"><h2>Where you charge</h2>
-    ${places.length ? `<div id="heatmap" class="map"></div>
-      <p class="hint">${located} of ${segs.length} charges in this period have a location${located < segs.length ? ' (edit a charge to add one)' : ''}. Zoom in and tap a dot for details.</p>`
-    : `<p class="hint">${sessions.some(hasCoords) ? 'No charges with a location in this period.' : 'New charges save their GPS position when you add them. For older charges, edit one and tap “Pick on map”. They will show up here as a heatmap.'}</p>`}
+  <section class="card"><div class="card-head"><h2>Where you charge</h2>
+      ${places.length ? `<div class="seg small">${[['bubbles', 'Places'], ['heat', 'Heat']].map(([k, l]) => `<button data-map="${k}" class="${k === mapMode ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
+    </div>
+    ${places.length ? `<div id="map" class="map"></div>
+      <div class="legend map-legend"${mapMode === 'heat' ? ' hidden' : ''}>${K.TYPES.map(t => `<span><i class="${t}"></i>${t}</span>`).join('')}<span>· bigger = more charges</span></div>
+      <p class="hint">${located} of ${segs.length} charges in this period have a location${located < segs.length ? ' (older and imported charges have none)' : ''}. Tap a place to see its charges.</p>`
+    : `<p class="hint">${sessions.some(hasCoords) ? 'No charges with a location in this period.' : 'New charges save their GPS position when you add them. They will show up here on a map.'}</p>`}
   </section>`;
 
-  const mapEl = root.querySelector('#heatmap');
-  if (mapEl) heatMap(mapEl, places).catch(() => {
+  root.querySelector('#backup-now')?.addEventListener('click', async () => {
+    if (await backUpNow(db)) { toast('Backup saved'); root.querySelector('.reminder').remove(); }
+  });
+  root.querySelector('#backup-later')?.addEventListener('click', async () => {
+    await db.setMeta('backup', { ...backup, snoozeUntil: new Date(Date.now() + 3 * 86400000).toISOString() });
+    root.querySelector('.reminder').remove();
+  });
+
+  const mapEl = root.querySelector('#map');
+  const drawMap = () => placesMap(mapEl, places, mapMode).catch(() => {
     if (mapEl.isConnected) mapEl.outerHTML = '<p class="hint">The map could not be loaded. Check the connection and reopen the dashboard.</p>';
   });
+  if (mapEl) drawMap();
+  root.querySelectorAll('[data-map]').forEach(b => b.addEventListener('click', () => {
+    mapMode = b.dataset.map; sessionStorage.setItem('mapMode', mapMode);
+    root.querySelectorAll('[data-map]').forEach(x => x.classList.toggle('on', x === b));
+    root.querySelector('.map-legend').hidden = mapMode === 'heat';
+    drawMap();
+  }));
 
   const labels = months.map(m => monthShort(m.key));
   const full = months.map(m => monthLabel(m.key));

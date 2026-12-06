@@ -27,36 +27,32 @@ export function groupPlaces(sessions, maxM = 100) {
   for (const s of sessions) {
     if (!hasCoords(s)) continue;
     let p = places.find(p => distanceM(p, s) <= maxM);
-    if (!p) { p = { lat: s.lat, lon: s.lon, n: 0, kwh: 0, cost: 0, names: {} }; places.push(p); }
+    if (!p) { p = { lat: s.lat, lon: s.lon, n: 0, kwh: 0, cost: 0, names: {}, types: {} }; places.push(p); }
     p.n++; p.kwh += s.energyKwh || 0; p.cost += s.totalCostAud || 0;
     if (s.location) p.names[s.location] = (p.names[s.location] || 0) + 1;
+    if (s.chargerType) p.types[s.chargerType] = (p.types[s.chargerType] || 0) + 1;
   }
+  const top = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   for (const p of places) {
-    p.name = Object.entries(p.names).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-    delete p.names;
+    p.name = top(p.names);
+    p.type = top(p.types); // most frequent charger type, used to colour the place
+    delete p.names; delete p.types;
   }
   return places.sort((a, b) => b.n - a.n);
 }
 
-// Charges whose position is within maxM metres of pos (the same radius the heatmap uses to group places).
-export function chargesNear(sessions, pos, maxM = 100) {
-  return sessions.filter(s => hasCoords(s) && distanceM(pos, s) <= maxM);
+// Charges at a place: within maxM metres of it, plus charges without GPS that carry the place's name.
+export function chargesAtPlace(sessions, place, maxM = 100) {
+  return sessions.filter(s => (hasCoords(s)
+    ? distanceM(place, s) <= maxM
+    : !!place.name && (s.location || '').trim() === place.name));
 }
 
-// Where charges named `name` (case-insensitive) usually happen: the busiest place among them, or null.
-export function placeForName(sessions, name) {
-  const key = (name || '').trim().toLowerCase();
-  if (!key) return null;
-  const best = groupPlaces(sessions.filter(s => (s.location || '').trim().toLowerCase() === key))[0];
-  return best ? { lat: best.lat, lon: best.lon, n: best.n } : null;
-}
-
-// Turns typed text into a position: "-33.87, 151.2" style coordinates, or a Google Maps link containing "@lat,lon".
-export function parseCoords(text) {
-  const m = String(text || '').match(/(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/);
-  if (!m) return null;
-  const lat = +m[1], lon = +m[2];
-  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && hasCoords({ lat, lon }) ? { lat, lon } : null;
+// Hash-route argument for a place ("@lat,lon") and back.
+export const placeArg = p => `@${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+export function parsePlaceArg(arg) {
+  const m = /^@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(arg || '');
+  return m ? { lat: +m[1], lon: +m[2] } : null;
 }
 
 export function getPosition() {

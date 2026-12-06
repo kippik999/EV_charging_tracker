@@ -2,7 +2,7 @@
 import * as db from '../db.js';
 import { guessType, suspiciousPairs } from '../kpi.js';
 import { parseFuelio } from '../fuelio.js';
-import { makeBackup, readBackup, toCsv, shareOrDownload, readFile } from '../backup.js';
+import { backUpNow, readBackup, toCsv, shareOrDownload, readFile } from '../backup.js';
 import { esc, fmtMoney, fmtNum, fmtDateTime, readNum, toast } from '../util.js';
 
 const FIELDS = [
@@ -15,8 +15,36 @@ const FIELDS = [
   ['gridCo2', 'Grid CO₂ (kg/kWh, optional)', 'num', 'Leave empty to hide the CO₂ estimate.'],
 ];
 
+// ---- Monthly backup reminder notification -----
+// Android Chrome wakes the installed app about once a day (Periodic Background Sync); the service worker
+// then notifies when a backup is due (see sw.js). Elsewhere the reminder only shows inside the app.
+const REMINDER_TAG = 'backup-reminder';
+
+const notifyHint = on => (on
+  ? 'You get a notification early each month if charges were logged since your last backup.'
+  : 'A reminder also shows on the dashboard when a backup is due.');
+
+async function enableReminder() {
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) return { ok: false, msg: 'This browser cannot show notifications. The dashboard will still remind you.' };
+  if (await Notification.requestPermission() !== 'granted') return { ok: false, msg: 'Notifications are blocked. Allow them in Chrome → Site settings → Notifications.' };
+  const reg = await navigator.serviceWorker.ready;
+  if (!('periodicSync' in reg)) return { ok: false, msg: 'This browser cannot check in the background. The dashboard will still remind you.' };
+  try {
+    await reg.periodicSync.register(REMINDER_TAG, { minInterval: 24 * 60 * 60 * 1000 });
+    return { ok: true };
+  } catch {
+    return { ok: false, msg: 'Background checks need the installed app: Chrome menu → Add to Home screen / Install app, then try again.' };
+  }
+}
+
+async function disableReminder() {
+  const reg = await navigator.serviceWorker?.ready;
+  await reg?.periodicSync?.unregister(REMINDER_TAG).catch(() => {});
+  return { ok: true };
+}
+
 export async function render(root) {
-  const [settings, sessions] = await Promise.all([db.getSettings(), db.getSessions()]);
+  const [settings, sessions, backup] = await Promise.all([db.getSettings(), db.getSessions(), db.getMeta('backup')]);
   const persisted = navigator.storage?.persisted ? await navigator.storage.persisted() : null;
   const imported = sessions.filter(s => s.source === 'fuelio' && !s.typeConfirmed && s.chargerType !== 'Free');
 
@@ -38,8 +66,11 @@ export async function render(root) {
   </section>
 
   <section class="card"><h2>Backup</h2>
-    <p class="hint">Your data lives only on this phone. Export a backup now and then (for example to Google Drive).</p>
-    <button id="export-json">Export backup (JSON)</button>
+    <p class="hint">Your data lives only on this phone. "Back up to Google Drive" opens the share sheet: choose <strong>Drive</strong>, then a folder.
+      Last backup: ${backup.lastBackupAt ? esc(new Date(backup.lastBackupAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })) : 'never'}.</p>
+    <button id="export-json" class="primary">Back up to Google Drive</button>
+    <label class="check"><input type="checkbox" id="notify"${backup.notify ? ' checked' : ''}> Monthly backup reminder notification</label>
+    <p class="hint" id="notify-hint">${notifyHint(backup.notify)}</p>
     <button id="export-csv">Export charges (CSV)</button>
     <label class="file-button">Restore backup…<input type="file" id="restore-file" accept=".json,application/json" hidden></label>
     <p class="hint">${sessions.length} charges stored · storage ${persisted ? 'protected from automatic clean-up' : persisted === false ? 'not yet protected (install the app to protect it)' : 'status unknown'}.</p>
@@ -115,7 +146,8 @@ export async function render(root) {
         if (c > 0) draw(c); else toast('Enter a price above 0');
       });
       box.querySelector('#do-import')?.addEventListener('click', async () => {
-        await db.putSessions(fresh);
+        const savedAt = new Date().toISOString();
+        await db.putSessions(fresh.map(s => ({ ...s, savedAt })));
         if (box.querySelector('#use-name')?.checked) { settings.vehicleName = v.name; await db.saveSettings(settings); }
         toast(`Imported ${fresh.length} charges`);
         location.hash = '#/dashboard';
@@ -126,8 +158,17 @@ export async function render(root) {
 
   // ---- Backup -----
   const stamp = () => new Date().toISOString().slice(0, 10);
-  $('export-json').addEventListener('click', () =>
-    shareOrDownload(makeBackup(sessions, settings), `ev-tracker-backup-${stamp()}.json`, 'application/json'));
+  $('export-json').addEventListener('click', async () => {
+    if (await backUpNow(db)) { toast('Backup saved'); render(root); }
+  });
+
+  $('notify').addEventListener('change', async e => {
+    const on = e.target.checked;
+    const result = on ? await enableReminder() : await disableReminder();
+    if (on && !result.ok) e.target.checked = false;
+    await db.setMeta('backup', { ...(await db.getMeta('backup')), notify: e.target.checked });
+    $('notify-hint').textContent = result.msg || notifyHint(e.target.checked);
+  });
   $('export-csv').addEventListener('click', () =>
     shareOrDownload(toCsv(sessions), `ev-tracker-charges-${stamp()}.csv`, 'text/csv'));
 
