@@ -66,7 +66,8 @@ export function barChart(el, { labels, series, fmtAxis, fmtValue, caption, fullL
     : fmtValue(totals[i])));
 }
 
-export function lineChart(el, { labels, values, fmtAxis, fmtValue, caption, fullLabels = labels, cls = 'line-a', describe }) {
+// connectGaps: draw the line straight across months without a value instead of breaking it.
+export function lineChart(el, { labels, values, fmtAxis, fmtValue, caption, fullLabels = labels, cls = 'line-a', describe, connectGaps = false }) {
   const vals = values.filter(v => v != null);
   const max = niceMax(Math.max(0, ...vals) * 1.1);
   const plotW = W - PAD.l - PAD.r, plotH = H - PAD.t - PAD.b;
@@ -75,7 +76,7 @@ export function lineChart(el, { labels, values, fmtAxis, fmtValue, caption, full
   const y = v => PAD.t + plotH * (1 - v / max);
   let path = '', pen = false, dots = '';
   values.forEach((v, i) => {
-    if (v == null) { pen = false; return; }
+    if (v == null) { if (!connectGaps) pen = false; return; }
     path += `${pen ? 'L' : 'M'}${x(i)},${y(v)} `;
     pen = true;
     dots += `<circle class="${cls}" data-i="${i}" cx="${x(i)}" cy="${y(v)}" r="3.5"/>`;
