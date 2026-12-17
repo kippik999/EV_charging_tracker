@@ -1,9 +1,14 @@
 // Pure KPI functions. No DOM, no storage: everything is computed from the session list.
 //
-// Consumption method: sessions are ordered by odometer. Each session's energy is assumed to
-// replace what was used since the previous session, so session i "covers" the distance
-// odo[i] - odo[i-1]. The very first session covers no known distance and is left out of
-// kWh/100 km and $/100 km (but still counts in totals).
+// Consumption method (full to full, like Fuelio): sessions are ordered by odometer. A full charge
+// brings the battery back to the same level as the previous full charge, so the energy of every
+// charge since then (top-ups included) was used over the distance between the two full charges.
+// That energy and distance are counted on the full charge that closes the interval. Charges before
+// the first full charge, and top-ups after the last one, are left out of kWh/100 km and $/100 km
+// (but still count in totals and distance). A charge is full unless marked otherwise
+// (s.full === false), so a log without the flag works charge to charge.
+
+export const isFull = s => s.full !== false;
 
 export const TYPES = ['AC', 'DC', 'Free'];
 
@@ -13,11 +18,21 @@ export function sortByOdo(sessions) {
 
 export function withSegments(sessions) {
   const s = sortByOdo(sessions);
-  return s.map((x, i) => ({
-    ...x,
-    isFirst: i === 0,
-    distKm: i === 0 ? 0 : Math.max(0, x.odometerKm - s[i - 1].odometerKm),
-  }));
+  let lastFull = null, accKwh = 0, accCost = 0;
+  return s.map((x, i) => {
+    accKwh += x.energyKwh || 0; accCost += x.totalCostAud || 0;
+    const seg = {
+      ...x,
+      isFirst: i === 0,
+      distKm: i === 0 ? 0 : Math.max(0, x.odometerKm - s[i - 1].odometerKm),
+      consKm: 0, consKwh: 0, consCost: 0,
+    };
+    if (isFull(x)) {
+      if (lastFull) Object.assign(seg, { consKm: Math.max(0, x.odometerKm - lastFull.odometerKm), consKwh: accKwh, consCost: accCost });
+      lastFull = x; accKwh = 0; accCost = 0;
+    }
+    return seg;
+  });
 }
 
 const pad = n => String(n).padStart(2, '0');
@@ -46,7 +61,7 @@ function emptyType() { return { n: 0, kwh: 0, cost: 0 }; }
 
 export function summarize(segs) {
   const r = {
-    sessions: segs.length, kwh: 0, cost: 0, distKm: 0, consKwh: 0, consCost: 0,
+    sessions: segs.length, kwh: 0, cost: 0, distKm: 0, consKm: 0, consKwh: 0, consCost: 0,
     paidKwh: 0, paidCost: 0, freeKwh: 0, estKwh: 0,
     byType: { AC: emptyType(), DC: emptyType(), Free: emptyType() },
   };
@@ -58,10 +73,11 @@ export function summarize(segs) {
     if (s.chargerType === 'Free') r.freeKwh += s.energyKwh;
     else { r.paidKwh += s.energyKwh; r.paidCost += s.totalCostAud; }
     if (s.energyEstimated) r.estKwh += s.energyKwh;
-    if (!s.isFirst) { r.distKm += s.distKm; r.consKwh += s.energyKwh; r.consCost += s.totalCostAud; }
+    r.distKm += s.distKm || 0;
+    r.consKm += s.consKm || 0; r.consKwh += s.consKwh || 0; r.consCost += s.consCost || 0;
   }
-  r.kwhPer100 = r.distKm > 0 ? (r.consKwh / r.distKm) * 100 : null;
-  r.costPer100 = r.distKm > 0 ? (r.consCost / r.distKm) * 100 : null;
+  r.kwhPer100 = r.consKm > 0 ? (r.consKwh / r.consKm) * 100 : null;
+  r.costPer100 = r.consKm > 0 ? (r.consCost / r.consKm) * 100 : null;
   r.avgPrice = r.paidKwh > 0 ? r.paidCost / r.paidKwh : null;
   return r;
 }
@@ -176,7 +192,8 @@ export function projection(allSegs, today = new Date()) {
 export function petrolComparison(summary, settings) {
   if (!summary.distKm || !(settings.petrolPrice > 0) || !(settings.petrolL100 > 0)) return null;
   const petrolCost = (summary.distKm * settings.petrolL100 / 100) * settings.petrolPrice;
-  return { petrolCost, saving: petrolCost - summary.consCost };
+  const evCost = summary.costPer100 != null ? (summary.costPer100 * summary.distKm) / 100 : summary.cost;
+  return { petrolCost, saving: petrolCost - evCost };
 }
 
 // Pairs of consecutive sessions (by odometer) whose timestamps look wrong.

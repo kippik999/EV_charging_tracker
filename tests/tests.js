@@ -38,6 +38,20 @@ ok(sum.byType.DC.n === 1 && sum.byType.AC.n === 2, 'count by type');
 const months = K.groupByMonth(seg);
 ok(months.length === 2 && months[0].key === '2026-01' && months[1].key === '2026-02', 'monthly grouping');
 near(months[1].kwhPer100, 60 / 400 * 100, 1e-9, 'February consumption');
+// Full to full: top-ups count toward the next full charge (like Fuelio).
+const topUps = K.summarize(K.withSegments([
+  S('2026-05-01T10:00', 1000, 50, 'AC', 0.4),                    // full: starting point
+  S('2026-05-05T10:00', 1100, 10, 'DC', 0.7, { full: false }),   // top-up
+  S('2026-05-09T10:00', 1300, 40, 'AC', 0.4),                    // full: 50 kWh over 300 km
+  S('2026-05-12T10:00', 1400, 8, 'AC', 0.4, { full: false }),    // trailing top-up: not counted yet
+]));
+near(topUps.kwhPer100, 50 / 300 * 100, 1e-9, 'full to full: top-ups count toward the next full charge');
+near(topUps.costPer100, (7 + 16) / 300 * 100, 1e-9, 'full to full: $/100 km');
+ok(topUps.distKm === 400 && topUps.kwh === 108, 'full to full: distance and totals still count every charge');
+const lastOnly = K.summarize(K.withSegments([
+  S('2026-05-01T10:00', 1000, 50, 'AC', 0.4), S('2026-05-05T10:00', 1100, 10, 'AC', 0.4, { full: false }), S('2026-05-09T10:00', 1300, 40, 'AC', 0.4),
+]).slice(-1));
+near(lastOnly.kwhPer100, 50 / 300 * 100, 1e-9, 'a period holding only the full charge still gets the top-up energy and full distance');
 const gap = K.groupByMonth(K.withSegments([S('2026-01-01T00:00', 1, 1, 'AC', 1), S('2026-04-01T00:00', 2, 1, 'AC', 1)]));
 ok(gap.length === 4 && gap[1].sessions === 0, 'empty months are filled');
 

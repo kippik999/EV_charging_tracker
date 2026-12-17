@@ -46,6 +46,9 @@ export async function render(root, { arg }) {
       <label>SoC end %<input id="soc1" inputmode="numeric" value="${val(editing?.socEnd)}" placeholder="optional"></label>
     </div>
 
+    <label class="check"><input type="checkbox" id="full" ${editing?.full === false ? '' : 'checked'}>
+      <span>Full charge <small class="hint">· untick for a top-up. Consumption is counted from one full charge to the next, like Fuelio.</small></span></label>
+
     <label>Date &amp; time<input id="dt" type="datetime-local" value="${esc(editing?.datetime ?? nowLocal())}"></label>
     <div id="geo" class="geo"><span id="geo-text"></span><span class="geo-btns">
       <button type="button" id="geo-btn" class="link"></button><button type="button" id="geo-map" class="link">Pick on map</button></span></div>
@@ -267,6 +270,7 @@ export async function render(root, { arg }) {
       notes: $('notes').value.trim(),
       source: editing?.source ?? 'manual',
       savedAt: new Date().toISOString(), // for the backup reminder: changed since the last backup
+      full: $('full').checked,
       typeConfirmed: true,
     };
     await db.putSession(session);

@@ -164,7 +164,7 @@ export async function render(root) {
   }
   drawMonth();
   lineChart(root.querySelector('#chart-cons'), {
-    labels, fullLabels: full, values: months.map(m => (m.distKm >= 50 ? m.kwhPer100 : null)),
+    labels, fullLabels: full, values: months.map(m => (m.consKm >= 50 ? m.kwhPer100 : null)),
     fmtAxis: v => fmtNum(v), fmtValue: v => fmtNum(v, 1) + ' kWh/100km',
     caption: 'kWh/100 km. Dashed line = average. Months under 50 km are skipped.',
   });
